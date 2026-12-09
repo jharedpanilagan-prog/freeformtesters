@@ -205,7 +205,7 @@ class MainActivity : Activity() {
             !ShizukuBridge.binderConnected() -> "Shizuku: service disconnected"
             !ShizukuBridge.permissionGranted() -> "Shizuku: connected • permission missing"
             else -> "Shizuku: connected • permission granted"
-        }
+        } + "\n" + overlayStatus()
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
