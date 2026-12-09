@@ -41,7 +41,6 @@ class FloatingFavoritesService : Service() {
         else Notification.Builder(this).setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("FreeForm favorites panel").build()
         startForeground(8, notification)
-        showPanel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
