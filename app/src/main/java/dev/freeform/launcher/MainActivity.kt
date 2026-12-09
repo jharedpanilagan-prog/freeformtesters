@@ -75,7 +75,12 @@ class MainActivity : Activity() {
             }
             list.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 5 })
         }
-        status.text = "Found ${apps.size} launchable apps • Select one below"
+        val shizukuState = when {
+            !ShizukuBridge.binderConnected() -> "Shizuku disconnected"
+            !ShizukuBridge.permissionGranted() -> "Shizuku permission missing"
+            else -> "Shizuku connected + authorized"
+        }
+        status.text = "Found ${apps.size} apps • $shizukuState"
     }
 
     private fun launchSelected(freeform: Boolean) {
@@ -86,8 +91,12 @@ class MainActivity : Activity() {
             if (launch != null) startActivity(launch) else toast("No launch activity")
             return
         }
-        if (!ShizukuBridge.isAvailable()) {
-            status.text = "Shizuku is not running or permission is missing."
+        if (!ShizukuBridge.binderConnected()) {
+            status.text = "Shizuku binder is disconnected. Open Shizuku and start its service."
+            return
+        }
+        if (!ShizukuBridge.permissionGranted()) {
+            status.text = "Shizuku permission is missing. Requesting permission…"
             ShizukuBridge.request(this)
             return
         }
@@ -111,8 +120,9 @@ class MainActivity : Activity() {
 
     private fun updateShizukuStatus() {
         status.text = when {
-            ShizukuBridge.isAvailable() -> "Shizuku: connected • freeform launch available to test"
-            else -> "Shizuku: not connected / permission needed"
+            !ShizukuBridge.binderConnected() -> "Shizuku: service disconnected"
+            !ShizukuBridge.permissionGranted() -> "Shizuku: connected • permission missing"
+            else -> "Shizuku: connected • permission granted"
         }
     }
 
