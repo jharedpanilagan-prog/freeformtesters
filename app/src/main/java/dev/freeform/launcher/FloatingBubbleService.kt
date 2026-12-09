@@ -29,8 +29,9 @@ class FloatingBubbleService : Service() {
             .createNotificationChannel(NotificationChannel(id, "Floating launcher", NotificationManager.IMPORTANCE_LOW))
         val notification = if (Build.VERSION.SDK_INT >= 26)
             Notification.Builder(this, id).setContentTitle("FreeForm circle is active")
-                .setContentText("Tap the circle to open your favorite apps").setSmallIcon(android.R.drawable.ic_menu_view).build()
+                .setContentText("Drag the circle anywhere; tap to open favorites").setSmallIcon(android.R.drawable.ic_menu_view).build()
         else Notification.Builder(this).setContentTitle("FreeForm circle is active")
+            .setContentText("Drag the circle anywhere; tap to open favorites")
             .setSmallIcon(android.R.drawable.ic_menu_view).build()
         startForeground(7, notification)
         showBubble()
@@ -50,24 +51,40 @@ class FloatingBubbleService : Service() {
                 setColor(0xFFFFC94A.toInt()); setStroke(dp(2), 0xFFFFE29A.toInt())
             }
             elevation = dp(12).toFloat()
-            contentDescription = "FreeForm favorites"
+            contentDescription = "FreeForm favorites. Drag to move, tap to open."
         }
-        val lp = WindowManager.LayoutParams(dp(56), dp(56),
+        val size = dp(56)
+        val lp = WindowManager.LayoutParams(size, size,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.END; x = dp(14); y = dp(220)
+            gravity = Gravity.TOP or Gravity.START
+            x = (resources.displayMetrics.widthPixels - size - dp(14)).coerceAtLeast(0)
+            y = dp(220).coerceAtMost((resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
         }
-        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragged = false
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var dragged = false
         view.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; dragged = false; true
+                    downX = e.rawX
+                    downY = e.rawY
+                    startX = lp.x
+                    startY = lp.y
+                    dragged = false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (e.rawX - downX).toInt(); val dy = (e.rawY - downY).toInt()
+                    val dx = (e.rawX - downX).toInt()
+                    val dy = (e.rawY - downY).toInt()
                     if (abs(dx) > dp(5) || abs(dy) > dp(5)) dragged = true
-                    lp.x = (startX + dx).coerceAtLeast(0); lp.y = (startY + dy).coerceAtLeast(0)
+                    val maxX = (resources.displayMetrics.widthPixels - size).coerceAtLeast(0)
+                    val maxY = (resources.displayMetrics.heightPixels - size).coerceAtLeast(0)
+                    lp.x = (startX + dx).coerceIn(0, maxX)
+                    lp.y = (startY + dy).coerceIn(0, maxY)
                     try { wm?.updateViewLayout(view, lp) } catch (_: Throwable) {}
                     true
                 }
