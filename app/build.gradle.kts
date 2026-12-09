@@ -1,0 +1,18 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "dev.freeform.launcher"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "dev.freeform.launcher"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+}
+dependencies {
+    implementation("rikka.shizuku:api:13.1.5")
+}
