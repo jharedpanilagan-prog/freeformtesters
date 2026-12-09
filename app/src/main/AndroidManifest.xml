@@ -32,17 +32,6 @@
         <service android:name=".FloatingFavoritesService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-opened floating favorites overlay panel" />
         </service>
-        <service
-            android:name=".FavoritesTileService"
-            android:label="FreeForm Favorites"
-            android:icon="@android:drawable/ic_menu_view"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
-        </service>
         <service android:name=".FloatingBubbleService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-controlled floating launcher bubble" />
         </service>
