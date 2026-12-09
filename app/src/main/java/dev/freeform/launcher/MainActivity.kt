@@ -45,10 +45,18 @@ class MainActivity : Activity() {
         actions.addView(actionButton("Launch floating", true) { launchSelected(true) }, LinearLayout.LayoutParams(0, 50, 1f).apply { rightMargin = 6 })
         actions.addView(actionButton("Launch normal", false) { launchSelected(false) }, LinearLayout.LayoutParams(0, 50, 1f).apply { leftMargin = 6 })
         root.addView(actions)
-        root.addView(actionButton("★  Open favorites panel", false) {
+        root.addView(actionButton("★  Manage favorite apps", false) {
             startActivity(Intent(this, FavoritesActivity::class.java))
         }.apply { setTextColor(0xFFFFD166.toInt()) })
-        root.addView(actionButton("＋  Enable floating bubble", false) { enableBubble() })
+        root.addView(actionButton("●  Enable floating circle", false) { enableBubble() })
+        root.addView(actionButton("Authorize Shizuku", false) {
+            if (!ShizukuBridge.binderConnected()) toast("Start Shizuku service first.")
+            else if (ShizukuBridge.permissionGranted()) toast("Shizuku is already authorized.")
+            else {
+                ShizukuBridge.request(this)
+                toast("Approve FreeForm Launcher in the Shizuku permission prompt.")
+            }
+        })
         root.addView(label("ALL APPS  ·  Tap a row to select, ★ to favorite", 11f, 0xFFADB3C0.toInt()).apply {
             setPadding(2, 18, 2, 8)
             typeface = Typeface.DEFAULT_BOLD
@@ -59,6 +67,9 @@ class MainActivity : Activity() {
         setContentView(root)
         updateShizukuStatus()
         populateApps()
+        if (ShizukuBridge.binderConnected() && !ShizukuBridge.permissionGranted()) {
+            ShizukuBridge.request(this)
+        }
     }
 
     private fun label(value: String, size: Float, color: Int) = TextView(this).apply {
