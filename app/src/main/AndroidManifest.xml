@@ -29,6 +29,9 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <service android:name=".FloatingFavoritesService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-opened floating favorites overlay panel" />
+        </service>
         <service
             android:name=".FavoritesTileService"
             android:label="FreeForm Favorites"
