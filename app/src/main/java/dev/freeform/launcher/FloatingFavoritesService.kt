@@ -20,6 +20,7 @@ import android.widget.*
 import android.graphics.Color
 
 class FloatingFavoritesService : Service() {
+    companion object { const val ACTION_TOGGLE = "dev.freeform.launcher.action.TOGGLE_FAVORITES" }
     private data class Entry(val label: String, val packageName: String, val activity: String)
     private var wm: WindowManager? = null
     private var panel: LinearLayout? = null
@@ -43,7 +44,12 @@ class FloatingFavoritesService : Service() {
         showPanel()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_TOGGLE) {
+            if (panel != null) dismissPanel() else showPanel()
+        }
+        return START_NOT_STICKY
+    }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -63,6 +69,8 @@ class FloatingFavoritesService : Service() {
         }
 
     private fun showPanel() {
+        if (panel != null) return
+        closing = false
         if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
