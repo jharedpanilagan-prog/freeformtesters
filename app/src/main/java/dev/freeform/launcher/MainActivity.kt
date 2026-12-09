@@ -1,11 +1,14 @@
 package dev.freeform.launcher
 
 import android.app.Activity
+import android.app.AppOpsManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
@@ -135,7 +138,7 @@ class MainActivity : Activity() {
             !ShizukuBridge.permissionGranted() -> "Shizuku permission missing"
             else -> "Shizuku connected + authorized"
         }
-        status.text = "Found ${apps.size} apps  •  $shizukuState"
+        status.text = "Found ${apps.size} apps  •  $shizukuState\n${overlayStatus()}"
     }
 
     private fun launchSelected(freeform: Boolean) {
@@ -171,6 +174,30 @@ class MainActivity : Activity() {
         }
         startForegroundService(Intent(this, FloatingBubbleService::class.java))
         toast("Floating bubble enabled")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::status.isInitialized) updateShizukuStatus()
+    }
+
+    private fun overlayStatus(): String {
+        val appOps = getSystemService(AppOpsManager::class.java)
+        val mode = if (Build.VERSION.SDK_INT >= 29) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, Process.myUid(), packageName)
+        }
+        val modeName = when (mode) {
+            AppOpsManager.MODE_ALLOWED -> "ALLOWED"
+            AppOpsManager.MODE_IGNORED -> "IGNORED"
+            AppOpsManager.MODE_ERRORED -> "ERRORED"
+            AppOpsManager.MODE_DEFAULT -> "DEFAULT"
+            AppOpsManager.MODE_FOREGROUND -> "FOREGROUND"
+            else -> "UNKNOWN($mode)"
+        }
+        return "Overlay: ${if (Settings.canDrawOverlays(this)) "GRANTED" else "NOT GRANTED"} • App-op: $modeName"
     }
 
     private fun updateShizukuStatus() {
