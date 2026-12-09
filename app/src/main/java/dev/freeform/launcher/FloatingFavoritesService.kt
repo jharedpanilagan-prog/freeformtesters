@@ -88,7 +88,9 @@ class FloatingFavoritesService : Service() {
         }
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         heading.addView(text("★  FAVORITES", 16f, 0xFFFFD166.toInt(), true))
-        heading.addView(text("Your apps, one tap away", 11f, 0xFFB8BECA.toInt()).apply { setPadding(0, dp(3), 0, 0) })
+        heading.addView(text("Drag this header to move the panel", 11f, 0xFFB8BECA.toInt()).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         val close = TextView(this).apply {
             text = "✕"
@@ -103,22 +105,29 @@ class FloatingFavoritesService : Service() {
         card.addView(header)
 
         header.setOnTouchListener(object : View.OnTouchListener {
-            var startX = 0f; var startY = 0f; var initialX = 0; var initialY = 0
+            var startX = 0f
+            var startY = 0f
+            var initialX = 0
+            var initialY = 0
             override fun onTouch(v: View, event: MotionEvent): Boolean {
                 val p = params ?: return false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        startX = event.rawX; startY = event.rawY
-                        initialX = p.x; initialY = p.y
+                        startX = event.rawX
+                        startY = event.rawY
+                        initialX = p.x
+                        initialY = p.y
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        p.x = initialX + (event.rawX - startX).toInt()
-                        p.y = initialY + (event.rawY - startY).toInt()
+                        val maxX = (resources.displayMetrics.widthPixels - card.width).coerceAtLeast(0)
+                        val maxY = (resources.displayMetrics.heightPixels - card.height).coerceAtLeast(0)
+                        p.x = (initialX + (event.rawX - startX).toInt()).coerceIn(0, maxX)
+                        p.y = (initialY + (event.rawY - startY).toInt()).coerceIn(0, maxY)
                         try { wm?.updateViewLayout(card, p) } catch (_: Throwable) {}
                         return true
                     }
-                    MotionEvent.ACTION_UP -> return true
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
                 }
                 return false
             }
@@ -131,7 +140,7 @@ class FloatingFavoritesService : Service() {
             addView(list)
         }
         card.addView(scroll, LinearLayout.LayoutParams(-1, dp(300)))
-        val footer = text("Tap to launch  •  Hold to remove", 11f, 0xFF969EAD.toInt()).apply {
+        val footer = text("Tap to launch  •  Hold to remove  •  Tap ✕ to close", 11f, 0xFF969EAD.toInt()).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
         }
@@ -141,10 +150,14 @@ class FloatingFavoritesService : Service() {
         val lp = WindowManager.LayoutParams(
             width, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(14)
+            y = dp(100)
             dimAmount = 0f
         }
         params = lp
@@ -213,7 +226,8 @@ class FloatingFavoritesService : Service() {
             val result = ShizukuBridge.launchFreeform(app.packageName, app.activity)
             android.os.Handler(mainLooper).post {
                 Toast.makeText(this, result, Toast.LENGTH_LONG).show()
-                dismissPanel()
+                // Keep the overlay launcher open so it can be moved or used again.
+                // Touches outside this non-modal window continue to reach the app underneath.
             }
         }.start()
     }
