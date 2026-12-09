@@ -7,8 +7,6 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 
@@ -20,15 +18,20 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        title = "FreeForm Launcher"
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20, 24, 20, 20)
-            setBackgroundColor(0xFF10131B.toInt())
+            setBackgroundColor(0xFF090B0F.toInt())
         }
         fun text(value: String, size: Float, color: Int = 0xFFFFFFFF.toInt()) = TextView(this).apply {
-            text = value; textSize = size; setTextColor(color)
+            text = value
+            textSize = size
+            setTextColor(color)
         }
-        root.addView(text("FLOATING WINDOW", 23f).apply { typeface = Typeface.DEFAULT_BOLD })
+        root.addView(text("FreeForm Launcher", 25f, 0xFFFFC94A.toInt()).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        })
         root.addView(text("Choose an installed app", 14f, 0xFFB9C2D0.toInt()))
         status = text("Shizuku: checking…", 13f, 0xFFFFD166.toInt())
         root.addView(status)
@@ -67,7 +70,7 @@ class MainActivity : Activity() {
                 textSize = 15f
                 setTextColor(0xFFFFFFFF.toInt())
                 setPadding(14, 13, 14, 13)
-                setBackgroundColor(if (selected?.packageName == app.packageName) 0xFF263B55.toInt() else 0xFF1A202B.toInt())
+                setBackgroundColor(if (selected?.packageName == app.packageName) 0xFF3B301A.toInt() else 0xFF1A202B.toInt())
                 setOnClickListener { selected = app; populateApps() }
             }
             list.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 5 })
