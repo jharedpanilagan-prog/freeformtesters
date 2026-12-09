@@ -1,0 +1,230 @@
+package dev.freeform.launcher
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.widget.*
+import android.graphics.Color
+
+class FloatingFavoritesService : Service() {
+    private data class Entry(val label: String, val packageName: String, val activity: String)
+    private var wm: WindowManager? = null
+    private var panel: LinearLayout? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var closing = false
+
+    override fun onCreate() {
+        super.onCreate()
+        val channel = "floating_favorites"
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(channel, "Floating favorites panel", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = if (Build.VERSION.SDK_INT >= 26)
+            Notification.Builder(this, channel).setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("FreeForm favorites panel").setContentText("Your floating favorites are ready").build()
+        else Notification.Builder(this).setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("FreeForm favorites panel").build()
+        startForeground(8, notification)
+        showPanel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun shape(color: Int, radius: Int, stroke: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+
+    private fun showPanel() {
+        if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(0xF21B1D25.toInt(), 22, 0xFF51452B.toInt())
+            elevation = dp(18).toFloat()
+            clipToOutline = true
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        panel = card
+
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), 0, dp(8))
+        }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(text("★  FAVORITES", 16f, 0xFFFFD166.toInt(), true))
+        heading.addView(text("Your apps, one tap away", 11f, 0xFFB8BECA.toInt()).apply { setPadding(0, dp(3), 0, 0) })
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = shape(0xFF343743.toInt(), 16)
+            contentDescription = "Close favorites"
+            setOnClickListener { dismissPanel() }
+        }
+        header.addView(close, LinearLayout.LayoutParams(dp(44), dp(44)))
+        card.addView(header)
+
+        header.setOnTouchListener(object : View.OnTouchListener {
+            var startX = 0f; var startY = 0f; var initialX = 0; var initialY = 0
+            override fun onTouch(v: View, event: MotionEvent): Boolean {
+                val p = params ?: return false
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        startX = event.rawX; startY = event.rawY
+                        initialX = p.x; initialY = p.y
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        p.x = initialX + (event.rawX - startX).toInt()
+                        p.y = initialY + (event.rawY - startY).toInt()
+                        try { wm?.updateViewLayout(card, p) } catch (_: Throwable) {}
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> return true
+                }
+                return false
+            }
+        })
+
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(list)
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(-1, dp(300)))
+        val footer = text("Tap to launch  •  Hold to remove", 11f, 0xFF969EAD.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        }
+        card.addView(footer)
+
+        val width = (resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(390))
+        val lp = WindowManager.LayoutParams(
+            width, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+            dimAmount = 0f
+        }
+        params = lp
+        try {
+            wm?.addView(card, lp)
+            card.alpha = 0f
+            card.scaleX = .94f
+            card.scaleY = .94f
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190)
+                .setInterpolator(DecelerateInterpolator()).start()
+            populate(list)
+        } catch (_: Throwable) { stopSelf() }
+    }
+
+    private fun populate(list: LinearLayout) {
+        list.removeAllViews()
+        val pm = packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val favorites = FavoritesStore.packages(this)
+        val entries = pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL).mapNotNull { info ->
+            val ai = info.activityInfo ?: return@mapNotNull null
+            if (ai.packageName !in favorites || ai.packageName == packageName) return@mapNotNull null
+            Entry(info.loadLabel(pm).toString(), ai.packageName, ai.name)
+        }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
+
+        if (entries.isEmpty()) {
+            list.addView(text("No favorites yet.\nOpen FreeForm Launcher and tap ☆ beside an app.", 14f, 0xFFE1E4EC.toInt()).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(28), dp(12), dp(28))
+            })
+            return
+        }
+
+        entries.forEach { app ->
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = shape(0xFF292C36.toInt(), 14)
+                setPadding(dp(10), dp(8), dp(12), dp(8))
+            }
+            val icon = ImageView(this).apply {
+                setImageDrawable(pm.getApplicationIcon(app.packageName))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            row.addView(icon, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(12) })
+            row.addView(text(app.label, 14f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text("↗", 20f, 0xFFFFD166.toInt(), true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(30), dp(42)))
+            row.setOnClickListener { launch(app) }
+            row.setOnLongClickListener {
+                FavoritesStore.remove(this, app.packageName)
+                populate(list)
+                Toast.makeText(this, "Removed ${app.label}", Toast.LENGTH_SHORT).show()
+                true
+            }
+            list.addView(row, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(7) })
+        }
+    }
+
+    private fun launch(app: Entry) {
+        if (!ShizukuBridge.binderConnected() || !ShizukuBridge.permissionGranted()) {
+            Toast.makeText(this, "Shizuku is not connected or authorized. Open FreeForm Launcher to fix it.", Toast.LENGTH_LONG).show()
+            dismissPanel()
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        Thread {
+            val result = ShizukuBridge.launchFreeform(app.packageName, app.activity)
+            android.os.Handler(mainLooper).post {
+                Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+                dismissPanel()
+            }
+        }.start()
+    }
+
+    private fun dismissPanel() {
+        if (closing) return
+        closing = true
+        val view = panel
+        if (view == null) { stopSelf(); return }
+        view.animate().alpha(0f).scaleX(.94f).scaleY(.94f).setDuration(140)
+            .withEndAction { stopSelf() }.start()
+    }
+
+    override fun onDestroy() {
+        panel?.let { try { wm?.removeView(it) } catch (_: Throwable) {} }
+        panel = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
