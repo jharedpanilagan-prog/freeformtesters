@@ -25,12 +25,20 @@ object ShizukuBridge {
         return try {
             if (!binderConnected()) return "Shizuku binder is disconnected. Open Shizuku and start its service."
             if (!permissionGranted()) return "Shizuku permission is not granted to FreeForm Launcher."
-            val component = "$pkg/$activityClass"
-            val process = Shizuku.newProcess(arrayOf("sh", "-c", "am start --windowingMode 5 -n '$component'"), null, null)
+
+            // Ask Android to enable its built-in freeform/resizable-activity support.
+            // These are best-effort system settings: some ROMs ignore them or require a reboot.
+            val component = "${pkg}/${activityClass}"
+            val script = """
+                settings put global enable_freeform_support 1
+                settings put global force_resizable_activities 1
+                am start --windowingMode 5 -n '$component'
+            """.trimIndent()
+            val process = Shizuku.newProcess(arrayOf("sh", "-c", script), null, null)
             val output = process.inputStream.bufferedReader().readText()
             val error = process.errorStream.bufferedReader().readText()
             val code = process.waitFor()
-            if (code == 0) "Freeform launch command accepted. $output $error".trim()
+            if (code == 0) "Freeform request sent. If Android supports freeform on this ROM, the app should open in a movable/resizable window. $output $error".trim()
             else "Android rejected the freeform request (exit $code). $error".trim()
         } catch (t: Throwable) {
             "Shizuku launch failed: ${t.javaClass.simpleName}: ${t.message}"
