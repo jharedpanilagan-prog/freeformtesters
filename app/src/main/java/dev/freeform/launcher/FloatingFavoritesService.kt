@@ -27,7 +27,10 @@ class FloatingFavoritesService : Service() {
     private var params: WindowManager.LayoutParams? = null
     private var closing = false
     private var scrollContent: ScrollView? = null
-    private var resizeHandle: TextView? = null
+    private var panelHeading: View? = null
+    private var closeControl: View? = null
+    private var minimizeControl: TextView? = null
+    private var bottomBar: View? = null
     private var minimized = false
     private var maximized = false
     private var savedWidth = 0
@@ -95,6 +98,7 @@ class FloatingFavoritesService : Service() {
             setPadding(dp(2), dp(2), 0, dp(8))
         }
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        panelHeading = heading
         heading.addView(text("★  FAVORITES", 16f, 0xFFFFD166.toInt(), true))
         heading.addView(text("Drag this header to move the panel", 11f, 0xFFB8BECA.toInt()).apply {
             setPadding(0, dp(3), 0, 0)
@@ -109,10 +113,10 @@ class FloatingFavoritesService : Service() {
             contentDescription = "Close favorites"
             setOnClickListener { dismissPanel() }
         }
-        val minimize = windowControl("—", "Minimize panel") { toggleMinimize() }
-        val maximize = windowControl("□", "Maximize or restore panel") { toggleMaximize() }
+        closeControl = close
+        val minimize = windowControl("—", "Minimize to floating bubble") { toggleMinimize() }
+        minimizeControl = minimize
         header.addView(minimize, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
-        header.addView(maximize, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
         header.addView(close, LinearLayout.LayoutParams(dp(40), dp(40)))
         card.addView(header)
 
@@ -153,21 +157,14 @@ class FloatingFavoritesService : Service() {
         }
         scrollContent = scroll
         card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val bottomBar = LinearLayout(this).apply {
+        val footer = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, 0)
         }
-        bottomBar.addView(text("Tap to launch  •  Hold to remove", 10f, 0xFF969EAD.toInt()),
+        footer.addView(text("Tap to launch  •  Hold to remove", 10f, 0xFF969EAD.toInt()),
             LinearLayout.LayoutParams(0, -2, 1f))
-        val grip = text("◢", 20f, 0xFFFFD166.toInt(), true).apply {
-            gravity = Gravity.CENTER
-            contentDescription = "Resize floating panel"
-            background = shape(0xFF343743.toInt(), 10)
-            setPadding(dp(9), dp(2), dp(9), dp(2))
-        }
-        resizeHandle = grip
-        bottomBar.addView(grip, LinearLayout.LayoutParams(dp(42), dp(34)))
-        card.addView(bottomBar)
+        bottomBar = footer
+        card.addView(footer)
 
         val width = (resources.displayMetrics.widthPixels - dp(28)).coerceAtMost(dp(390))
         val height = dp(430).coerceAtMost((resources.displayMetrics.heightPixels - dp(90)).coerceAtLeast(dp(240)))
@@ -176,7 +173,8 @@ class FloatingFavoritesService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -188,38 +186,7 @@ class FloatingFavoritesService : Service() {
         savedHeight = height
         savedX = lp.x
         savedY = lp.y
-        grip.setOnTouchListener(object : View.OnTouchListener {
-            var downX = 0f
-            var downY = 0f
-            var startWidth = 0
-            var startHeight = 0
-            override fun onTouch(v: View, event: MotionEvent): Boolean {
-                val p = params ?: return false
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downX = event.rawX
-                        downY = event.rawY
-                        startWidth = p.width
-                        startHeight = p.height
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (minimized) return true
-                        maximized = false
-                        val maxWidth = (resources.displayMetrics.widthPixels - dp(16)).coerceAtLeast(dp(220))
-                        val maxHeight = (resources.displayMetrics.heightPixels - dp(64)).coerceAtLeast(dp(220))
-                        p.width = (startWidth + (event.rawX - downX).toInt()).coerceIn(dp(220), maxWidth)
-                        p.height = (startHeight + (event.rawY - downY).toInt()).coerceIn(dp(190), maxHeight)
-                        savedWidth = p.width
-                        savedHeight = p.height
-                        try { wm?.updateViewLayout(card, p) } catch (_: Throwable) {}
-                        return true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
-                }
-                return false
-            }
-        })
+        // Resizing is disabled; the favorites panel uses a fixed size.
         params = lp
         try {
             wm?.addView(card, lp)
@@ -245,46 +212,34 @@ class FloatingFavoritesService : Service() {
 
     private fun toggleMinimize() {
         val p = params ?: return
+        val view = panel ?: return
         val content = scrollContent ?: return
-        val grip = resizeHandle ?: return
+        val heading = panelHeading ?: return
+        val close = closeControl ?: return
+        val minimize = minimizeControl ?: return
+        val footer = bottomBar ?: return
         if (!minimized) {
             savedWidth = p.width
             savedHeight = p.height
             minimized = true
             content.visibility = View.GONE
-            (grip.parent as? View)?.visibility = View.GONE
+            footer.visibility = View.GONE
+            heading.visibility = View.GONE
+            close.visibility = View.GONE
+            minimize.text = "★"
+            minimize.contentDescription = "Restore favorites panel"
+            p.width = dp(68)
             p.height = dp(68)
         } else {
             minimized = false
             content.visibility = View.VISIBLE
-            (grip.parent as? View)?.visibility = View.VISIBLE
+            footer.visibility = View.VISIBLE
+            heading.visibility = View.VISIBLE
+            close.visibility = View.VISIBLE
+            minimize.text = "—"
+            minimize.contentDescription = "Minimize to floating bubble"
             p.width = savedWidth.coerceAtLeast(dp(220))
             p.height = savedHeight.coerceAtLeast(dp(190))
-        }
-        val view = panel ?: return
-        try { wm?.updateViewLayout(view, p) } catch (_: Throwable) {}
-    }
-
-    private fun toggleMaximize() {
-        val p = params ?: return
-        if (minimized) toggleMinimize()
-        val view = panel ?: return
-        if (!maximized) {
-            savedWidth = p.width
-            savedHeight = p.height
-            savedX = p.x
-            savedY = p.y
-            p.width = (resources.displayMetrics.widthPixels - dp(16)).coerceAtLeast(dp(220))
-            p.height = (resources.displayMetrics.heightPixels - dp(64)).coerceAtLeast(dp(220))
-            p.x = dp(8)
-            p.y = dp(24)
-            maximized = true
-        } else {
-            p.width = savedWidth.coerceAtLeast(dp(220))
-            p.height = savedHeight.coerceAtLeast(dp(190))
-            p.x = savedX.coerceAtLeast(0)
-            p.y = savedY.coerceAtLeast(0)
-            maximized = false
         }
         try { wm?.updateViewLayout(view, p) } catch (_: Throwable) {}
     }
@@ -362,7 +317,10 @@ class FloatingFavoritesService : Service() {
         panel?.let { try { wm?.removeView(it) } catch (_: Throwable) {} }
         panel = null
         scrollContent = null
-        resizeHandle = null
+        panelHeading = null
+        closeControl = null
+        minimizeControl = null
+        bottomBar = null
         params = null
         super.onDestroy()
     }
