@@ -14,5 +14,5 @@ android {
     }
 }
 dependencies {
-    implementation("rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:api:13.1.5")
 }
